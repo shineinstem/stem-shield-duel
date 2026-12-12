@@ -26,12 +26,11 @@
       overflow: hidden;
       padding: 10px;
     }
-    /* Responsive Scaling Container */
     #game-container {
       position: relative;
       width: 100%;
       max-width: 980px;
-      aspect-ratio: 980 / 580; /* Maintains exact 16:9.5 ratio on all screens */
+      aspect-ratio: 980 / 580;
       border: 2px solid #00f0ff;
       box-shadow: 0 0 35px rgba(0, 240, 255, 0.4), inset 0 0 20px rgba(168, 85, 247, 0.3);
       border-radius: 12px;
@@ -44,7 +43,6 @@
       height: 100%;
       object-fit: contain;
     }
-    /* Top HUD */
     #hud-top {
       position: absolute;
       top: 3%;
@@ -68,7 +66,6 @@
       border-radius: 6px;
       box-shadow: 0 0 10px rgba(0, 240, 255, 0.25);
     }
-    /* STEM Frequency Console (Responsive Overlay) */
     #puzzle-overlay {
       position: absolute;
       bottom: 3.5%;
@@ -129,7 +126,6 @@
       box-shadow: 0 0 14px #00f0ff;
       transform: translateY(-2px);
     }
-    /* Game Over Modal */
     #game-over-screen {
       display: none;
       position: absolute;
@@ -168,7 +164,6 @@
 <body>
 
   <div id="game-container">
-    <!-- Internal coordinate canvas remains stable at 980x580 -->
     <canvas id="gameCanvas" width="980" height="580"></canvas>
 
     <div id="hud-top">
@@ -193,14 +188,12 @@
     const canvas = document.getElementById('gameCanvas');
     const ctx = canvas.getContext('2d');
 
-    // Preload Cutout Assets
     const heroImg = new Image();
-    heroImg.src = 'hero.png';
+    heroImg.src = 'https://raw.githubusercontent.com/shineinstem/stem-shield-duel/main/hero.png';
 
     const mechImg = new Image();
-    mechImg.src = 'mech.png';
+    mechImg.src = 'https://raw.githubusercontent.com/shineinstem/stem-shield-duel/main/mech.png';
 
-    // Native Web Audio Synthesizer
     let audioCtx = null;
     function initAudio() {
       if (!audioCtx) {
@@ -227,7 +220,6 @@
       } catch (e) {}
     }
 
-    // Touch / Click unlock for mobile browsers (Audio autoplay policy)
     window.addEventListener('touchstart', initAudio, { once: true });
     window.addEventListener('click', initAudio, { once: true });
 
@@ -238,7 +230,6 @@
     let currentProblem = null;
     let shieldActiveTimer = 0;
 
-    // Hero Entity (Fixed to 980x580 coordinate system)
     const hero = {
       x: 70,
       y: 180,
@@ -296,7 +287,6 @@
       }
     };
 
-    // Mech Entity (Flipped horizontally to face left)
     const mech = {
       x: 620,
       y: 90,
@@ -433,7 +423,7 @@
         const btn = document.createElement('button');
         btn.className = 'choice-btn';
         btn.innerText = `${val} Hz`;
-        btn.onclick = (e) => {
+        btn.onclick = () => {
           initAudio();
           verifyAnswer(val);
         };
@@ -484,7 +474,6 @@
         ctx.fill();
       });
 
-      // Distant Ringed Planet
       ctx.save();
       ctx.beginPath();
       ctx.arc(490, 80, 36, 0, Math.PI * 2);
@@ -498,7 +487,6 @@
       ctx.stroke();
       ctx.restore();
 
-      // Cyber Floor Grid
       const horizon = 440;
       ctx.strokeStyle = 'rgba(0, 240, 255, 0.22)';
       ctx.lineWidth = 1;
@@ -516,4 +504,77 @@
       }
     }
 
-    let lastSpawn =
+    let lastSpawn = 0;
+    function manageSpawns(time) {
+      if (gameOver) return;
+      if (projectiles.length === 0 && time - lastSpawn > 3200) {
+        projectiles.push(new PlasmaBlast(3.8));
+        playTone(329.63, 'square', 0.2);
+        lastSpawn = time;
+      }
+    }
+
+    function checkCollisions() {
+      if (projectiles.length > 0) {
+        const p = projectiles[0];
+        if (p.x <= hero.x + 230) {
+          if (shieldActiveTimer > 0) {
+            for (let i = 0; i < 25; i++) particles.push(new Particle(p.x, p.y, '#00f0ff'));
+            projectiles.shift();
+            score += 15;
+            document.getElementById('score-count').innerText = score;
+          } else {
+            for (let i = 0; i < 25; i++) particles.push(new Particle(p.x, p.y, '#f43f5e'));
+            playTone(85, 'sawtooth', 0.4);
+            projectiles.shift();
+            health--;
+            document.getElementById('shield-count').innerText = health;
+            if (health <= 0) triggerGameOver();
+          }
+        }
+      }
+    }
+
+    function triggerGameOver() {
+      gameOver = true;
+      document.getElementById('puzzle-overlay').style.display = 'none';
+      document.getElementById('final-stats').innerText = `Training Overload Sync: ${score}%`;
+      document.getElementById('game-over-screen').style.display = 'flex';
+    }
+
+    function resetGame() {
+      health = 3;
+      score = 0;
+      gameOver = false;
+      projectiles = [];
+      particles = [];
+      shieldActiveTimer = 0;
+      document.getElementById('shield-count').innerText = health;
+      document.getElementById('score-count').innerText = score;
+      document.getElementById('puzzle-overlay').style.display = 'flex';
+      document.getElementById('game-over-screen').style.display = 'none';
+      generateQuestion();
+    }
+
+    function loop(time) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      drawEnvironment();
+      hero.draw();
+      mech.draw();
+
+      manageSpawns(time);
+
+      for (let i = projectiles.length - 1; i >= 0; i--) {
+        projectiles[i].update();
+        projectiles[i].draw();
+      }
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        particles[i].update();
+        particles[i].draw();
+        if (particles[i].alpha <= 0) particles.splice(i, 1);
+      }
+
+      checkCollisions();
+      request
